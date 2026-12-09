@@ -51,9 +51,28 @@ async function openBrowser({ headed }) {
 }
 
 async function go(page, urlPath) {
-  await page.goto(SITE + urlPath, { waitUntil: 'networkidle', timeout: 60000 });
+  const res = await page.goto(SITE + urlPath, { waitUntil: 'networkidle', timeout: 60000 });
   await page.waitForTimeout(1500);
+  await debugSnap(page, `${urlPath} (before city)`, res?.status());
   await ensureCity(page, urlPath);
+  await debugSnap(page, urlPath, res?.status());
+}
+
+// With DEBUG_DIR set, save a screenshot and the page text of every page visited.
+// (The GitHub workflow encrypts this folder before attaching it to the run.)
+async function debugSnap(page, label, status) {
+  const dir = process.env.DEBUG_DIR;
+  if (!dir) return;
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  mkdirSync(dir, { recursive: true });
+  const n = String((debugSnap.n = (debugSnap.n || 0) + 1)).padStart(2, '0');
+  await page.screenshot({ path: path.join(dir, `${n}.png`) }).catch(() => {});
+  const text = await page.innerText('body').catch((e) => `(no body: ${e.message})`);
+  const html = await page.content().catch(() => '');
+  writeFileSync(path.join(dir, `${n}.txt`),
+    `label: ${label}\nstatus: ${status}\nurl: ${page.url()}\ntitle: ${await page.title().catch(() => '')}\n` +
+    `ua: ${await page.evaluate(() => navigator.userAgent).catch(() => '')}\nhtml length: ${html.length}\n\n` +
+    `--- body text ---\n${text.slice(0, 4000)}\n\n--- html head ---\n${html.slice(0, 3000)}\n`);
 }
 
 // The site asks for a city on first visit and then redirects to the home page.

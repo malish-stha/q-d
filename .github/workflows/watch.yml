@@ -9,6 +9,10 @@ on:
         description: 'Only send a test notification'
         type: boolean
         default: false
+      debug:
+        description: 'Save encrypted screenshots of each page'
+        type: boolean
+        default: false
 
 permissions:
   actions: write    # lets the workflow switch itself off after the alert
@@ -47,7 +51,21 @@ jobs:
           MOVIE_TITLE: ${{ secrets.MOVIE_TITLE }}
           CITY_NAME: ${{ secrets.CITY_NAME }}
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
+          DEBUG_DIR: ${{ inputs.debug && 'dbg' || '' }}
         run: node watcher.mjs alert ${{ inputs.test && '--test' || '' }}
+
+      - name: Encrypt debug output
+        if: always() && inputs.debug
+        env:
+          DEBUG_KEY: ${{ secrets.DEBUG_KEY }}
+        run: tar czf - dbg | openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:DEBUG_KEY -out d.bin
+
+      - uses: actions/upload-artifact@v4
+        if: always() && inputs.debug
+        with:
+          name: d
+          path: d.bin
+          retention-days: 1
 
       - name: Stop once the alert has been sent
         if: steps.check.outputs.open == 'true'
