@@ -224,9 +224,11 @@ async function status({ quiet = false } = {}) {
 }
 
 // ---------- watching ----------
+// Desktop notification, plus a phone alert when NTFY_TOPIC is set.
 function notify(title, msg) {
   process.stdout.write('\x07');
   execFile('notify-send', ['-u', 'critical', title, msg], () => {});
+  if (process.env.NTFY_TOPIC) sendNtfy(title, msg).catch((e) => log(`phone alert failed: ${e.message}`));
 }
 
 async function watch() {
