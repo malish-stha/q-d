@@ -3,7 +3,6 @@
 // Settings (site, title, city, sign-in) come from .env or environment variables; see README.
 // It never pays: booking stops at checkout so you can review and pay yourself.
 
-import { chromium } from 'playwright';
 import { execFile } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -15,6 +14,11 @@ net.setDefaultAutoSelectFamilyAttemptTimeout(3000);
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 try { process.loadEnvFile(path.join(HERE, '.env')); } catch { /* no .env: use the environment */ }
+
+// Keep this project's browser inside node_modules ("0"), so other Playwright tools on the
+// machine can't delete it when they update theirs. Install with: npm run install-browser
+process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0';
+const { chromium } = await import('playwright');
 const SITE = (process.env.SITE_URL || '').replace(/\/+$/, '');
 const PROFILE_DIR = path.join(HERE, '.browser-profile'); // keeps your login between runs
 
@@ -234,9 +238,15 @@ function notify(title, msg) {
 async function watch() {
   const minutes = Number(opts.every || 10);
   log(`Watching every ${minutes} min for "${MOVIE}" showtimes in ${CITY}. Ctrl+C to stop.`);
+  let failures = 0;
+  let warned = false;
   for (;;) {
     try {
       const r = await status();
+      // Not finding the title at all usually means the site changed or blocked us: treat as a failure.
+      if (!r) throw new Error(`"${MOVIE}" not found on the site's movie lists`);
+      failures = 0;
+      if (warned) { warned = false; notify('Watcher is working again', 'Checks are succeeding again.'); }
       const total = r?.days.reduce((a, d) => a + d.shows.length, 0) || 0;
       const match = total > 0 && pickShow(r.days);
       if (match) {
@@ -253,7 +263,13 @@ async function watch() {
       }
       log(`[${new Date().toLocaleString()}] ${total ? `${total} shows open, none match yet` : 'not open yet'}; checking again in ${minutes} min.`);
     } catch (e) {
-      log(`[${new Date().toLocaleString()}] check failed: ${e.message.split('\n')[0]}`);
+      const why = e.message.split('\n')[0];
+      log(`[${new Date().toLocaleString()}] check failed: ${why}`);
+      // Warn once after 3 failures in a row, so a broken watcher never goes unnoticed.
+      if (++failures === 3 && !warned) {
+        warned = true;
+        notify('⚠️ Watcher is failing', `${failures} checks in a row failed: ${why.slice(0, 150)}. Look at the laptop.`);
+      }
     }
     await new Promise((r) => setTimeout(r, minutes * 60_000));
   }

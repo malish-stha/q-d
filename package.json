@@ -6,7 +6,8 @@
     "status": "node watcher.mjs status",
     "watch": "node watcher.mjs watch",
     "book": "node watcher.mjs book",
-    "login": "node watcher.mjs login"
+    "login": "node watcher.mjs login",
+    "install-browser": "PLAYWRIGHT_BROWSERS_PATH=0 playwright install chromium"
   },
   "keywords": [],
   "author": "",

@@ -26,6 +26,8 @@ jobs:
   check:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    env:
+      PLAYWRIGHT_BROWSERS_PATH: /home/runner/.cache/ms-playwright   # matches the cache step below
     steps:
       - uses: actions/checkout@v4
 
