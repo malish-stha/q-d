@@ -4,3 +4,4 @@ node_modules/
 halls.json
 .scratch/
 .debug-key
+.failures/

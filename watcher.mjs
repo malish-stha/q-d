@@ -62,6 +62,18 @@ async function go(page, urlPath) {
   await debugSnap(page, urlPath, res?.status());
 }
 
+// Keep a screenshot and the text of the page a failed check ended on (local only, git-ignored).
+async function saveFailure(page) {
+  if (process.env.GITHUB_ACTIONS) return;
+  const { mkdirSync, writeFileSync } = await import('node:fs');
+  const dir = path.join(HERE, '.failures');
+  mkdirSync(dir, { recursive: true });
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  await page.screenshot({ path: path.join(dir, `${stamp}.png`) }).catch(() => {});
+  const text = await page.innerText('body').catch((e) => `(no body: ${e.message})`);
+  writeFileSync(path.join(dir, `${stamp}.txt`), `url: ${page.url()}\ntitle: ${await page.title().catch(() => '')}\n\n${text.slice(0, 3000)}\n`);
+}
+
 // With DEBUG_DIR set, save a screenshot and the page text of every page visited.
 // (The GitHub workflow encrypts this folder before attaching it to the run.)
 async function debugSnap(page, label, status) {
@@ -132,6 +144,8 @@ async function acceptAgeNotice(page) {
 async function findMovie(page) {
   for (const [listPath, section] of [['/now-showing', 'Now Showing'], ['/upcoming', 'Coming Soon']]) {
     await go(page, listPath);
+    // The movie cards load after the page itself; wait for them instead of a fixed delay.
+    await page.locator('article[title]').first().waitFor({ timeout: 20000 }).catch(() => {});
     const cards = await page.$$eval('article[title]', (as) =>
       as.map((a) => ({
         title: a.getAttribute('title'),
@@ -220,7 +234,11 @@ async function status({ quiet = false } = {}) {
   const { ctx, page } = await openBrowser({ headed: false });
   try {
     const movie = await findMovie(page);
-    if (!movie) { if (!quiet) log(`"${MOVIE}" is not listed in ${CITY} right now.`); return null; }
+    if (!movie) {
+      await saveFailure(page);
+      if (!quiet) log(`"${MOVIE}" is not listed in ${CITY} right now.`);
+      return null;
+    }
     const days = await readShowtimes(page, movie);
     if (quiet) { /* nothing */ } else if (opts.json) log(JSON.stringify({ movie, days }, null, 2)); else printShowtimes(movie, days);
     return { movie, days };
